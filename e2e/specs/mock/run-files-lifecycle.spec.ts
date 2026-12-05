@@ -18,6 +18,7 @@ import {
   uploadViaUnifiedButton,
   sendMessageAndWaitForCompletion,
 } from './helpers';
+import { isSnapshotDirectoryName } from './run-files-snapshot.helpers';
 
 type LifecycleProof = { label: string; artifactId: string; publishedId?: string };
 type LifecycleMode = 'concurrent' | 'cancel' | 'resume' | 'probe';
@@ -102,9 +103,7 @@ async function waitForCompletion(page: Page, conversationId: string, text: strin
 async function snapshotDirectories(): Promise<string[]> {
   const entries = await readdir(tmpdir(), { withFileTypes: true });
   return entries
-    .filter(
-      (entry) => entry.isDirectory() && /^librechat-run-files-[A-Za-z0-9]{6}$/.test(entry.name),
-    )
+    .filter((entry) => entry.isDirectory() && isSnapshotDirectoryName(entry.name))
     .map((entry) => join(tmpdir(), entry.name));
 }
 
