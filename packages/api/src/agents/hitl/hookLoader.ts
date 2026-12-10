@@ -57,9 +57,12 @@ function resolveModuleSpecifier(spec: string, basePath: string): string {
  * each call first unregisters the previous batch, so it is idempotent across reloads and
  * never double-registers).
  *
- * Robust by design: a bad entry (unimportable module, non-function export, builder that
- * throws or returns a non-function) is logged and skipped — one misconfigured hook never
- * crashes startup or blocks the others. Returns the number of hooks successfully registered.
+ * Robust by design: a bad entry (invalid matcher, unimportable module, non-function export,
+ * builder that throws or returns a non-function) is logged and never crashes startup or blocks
+ * the others. It FAILS CLOSED: a synthetic hook asks for approval on the entry's matcher (every
+ * tool when the matcher itself is invalid), so a guard that cannot load never lets `allow`-ed
+ * tools run unchecked (headless runs turn `ask` into `deny`). Returns the number of hooks
+ * successfully registered (fail-closed placeholders are not counted).
  *
  * SECURITY: each `module` is dynamically imported and executed in-process. This is
  * admin-level config (librechat.yaml); only reference trusted code.
@@ -81,20 +84,32 @@ export async function loadToolApprovalHooks(
     return 0;
   }
 
+  const failClosed = (module: string, matcher?: string) =>
+    loadedUnregisters.push(
+      registerToolApprovalHook(
+        () => async () => ({
+          decision: 'ask',
+          reason: `Tool-approval hook "${module}" failed to load`,
+        }),
+        { matcher },
+      ),
+    );
+
   let registered = 0;
   for (const entry of hooks) {
     try {
       // Validate the matcher regex up front: the SDK compiles it with `new RegExp` at
       // run-build time, where a bad pattern would throw out of buildHITLRunWiring and break
-      // EVERY HITL run — here it's skipped like any other bad entry.
+      // EVERY HITL run — here it fails closed for all tools instead.
       if (entry.matcher != null) {
         try {
           void new RegExp(entry.matcher);
         } catch (regexErr) {
           logger.error(
-            `[toolApprovalHooks] Invalid matcher regex ${JSON.stringify(entry.matcher)} for module "${entry.module}"; skipping`,
+            `[toolApprovalHooks] Invalid matcher regex ${JSON.stringify(entry.matcher)} for module "${entry.module}"; failing closed`,
             regexErr,
           );
+          failClosed(entry.module);
           continue;
         }
       }
@@ -115,16 +130,18 @@ export async function loadToolApprovalHooks(
       }
       if (typeof builder !== 'function') {
         logger.error(
-          `[toolApprovalHooks] Module "${entry.module}" did not export a hook-builder function; skipping`,
+          `[toolApprovalHooks] Module "${entry.module}" did not export a hook-builder function; failing closed`,
         );
+        failClosed(entry.module, entry.matcher);
         continue;
       }
 
       const factory = (builder as ToolApprovalHookModule)(entry.options);
       if (typeof factory !== 'function') {
         logger.error(
-          `[toolApprovalHooks] Builder from "${entry.module}" did not return a factory function; skipping`,
+          `[toolApprovalHooks] Builder from "${entry.module}" did not return a factory function; failing closed`,
         );
+        failClosed(entry.module, entry.matcher);
         continue;
       }
 
@@ -136,9 +153,10 @@ export async function loadToolApprovalHooks(
       );
     } catch (err) {
       logger.error(
-        `[toolApprovalHooks] Failed to load tool-approval hook module "${entry.module}"; skipping`,
+        `[toolApprovalHooks] Failed to load tool-approval hook module "${entry.module}"; failing closed`,
         err,
       );
+      failClosed(entry.module, entry.matcher);
     }
   }
 
