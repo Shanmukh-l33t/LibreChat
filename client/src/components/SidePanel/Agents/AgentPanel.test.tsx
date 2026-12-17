@@ -347,7 +347,7 @@ import {
 } from 'librechat-data-provider';
 import { useGetAgentByIdQuery, useGetExpandedAgentByIdQuery } from '~/data-provider';
 import { WorkspaceContext } from '~/components/Workspace/presentation';
-import AgentPanel from './AgentPanel';
+import AgentPanel, { persistAvatarChanges } from './AgentPanel';
 
 // Mock useGetAgentByIdQuery
 jest.mock('~/data-provider', () => {
@@ -1989,6 +1989,24 @@ describe('AgentPanel - full page', () => {
         finish();
       });
       expect(setupMocks().mockUpdateAgent).toHaveBeenCalledTimes(1);
+    });
+
+    it('encodes the avatar filename so a literal percent survives upload decoding', async () => {
+      const uploadAvatar = jest.fn().mockResolvedValue({});
+      const avatarFile = new File(['x'], '50% logo.png', { type: 'image/png' });
+
+      await persistAvatarChanges({
+        agentId: 'agent-123',
+        avatarActionState: 'upload',
+        avatarFile,
+        uploadAvatar,
+      });
+
+      expect(uploadAvatar).toHaveBeenCalledTimes(1);
+      const formData = uploadAvatar.mock.calls[0][0].formData as FormData;
+      const uploaded = formData.get('file') as File;
+      expect(uploaded.name).toBe('50%25%20logo.png');
+      expect(decodeURIComponent(uploaded.name)).toBe('50% logo.png');
     });
 
     it('stays in the editor when the avatar upload after the save fails', async () => {
