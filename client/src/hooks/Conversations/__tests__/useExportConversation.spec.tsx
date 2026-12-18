@@ -225,6 +225,40 @@ it.each([
   );
 });
 
+describe('export timestamp', () => {
+  const exportedAt = '2026-12-16T15:43:18.000Z';
+
+  beforeEach(() => {
+    jest.useFakeTimers();
+    jest.setSystemTime(new Date(exportedAt));
+  });
+
+  afterEach(() => {
+    jest.useRealTimers();
+  });
+
+  it.each(['json', 'markdown', 'text'])(
+    'records a full date and time in %s exports',
+    async (type) => {
+      mockGetMessages.mockResolvedValueOnce([canonical]);
+      const { result } = setup(type);
+      await act(async () => {
+        await result.current.exportConversation();
+      });
+      jest.useRealTimers();
+      const output =
+        type === 'json'
+          ? await readBlob(jest.mocked(download).mock.calls[0][0] as Blob)
+          : String(jest.mocked(exportFromJSON).mock.calls[0][0].data);
+      if (type === 'json') {
+        expect(JSON.parse(output).exportAt).toBe(exportedAt);
+      } else {
+        expect(output).toContain(`exportAt: ${exportedAt}`);
+      }
+    },
+  );
+});
+
 describe('when an export helper chunk cannot load', () => {
   let recover: jest.Mock;
 
