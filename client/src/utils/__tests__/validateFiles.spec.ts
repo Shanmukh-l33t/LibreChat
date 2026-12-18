@@ -151,6 +151,41 @@ describe('validateFiles', () => {
     },
   );
 
+  it.each([
+    [
+      'document.zfo',
+      'application/vnd.software602.filler.form-xml-zip',
+      /^application\/vnd\.software602\.filler\.form-xml-zip$/,
+    ],
+    ['document.asice', 'application/vnd.etsi.asic-e+zip', /^application\/vnd\.etsi\.asic-e\+zip$/],
+    ['document.asics', 'application/vnd.etsi.asic-s+zip', /^application\/vnd\.etsi\.asic-s\+zip$/],
+  ])('normalizes %s to %s and rejects it under the default allowlist', (name, mimeType) => {
+    const fileList = [makeFile(name, 'application/octet-stream', 128)];
+    const result = validateFiles({ files, fileList, setError, endpointFileConfig, fileConfig });
+    expect(result).toBe(false);
+    expect(fileList[0].type).toBe(mimeType);
+    expect(setError).toHaveBeenCalledWith('com_error_files_unsupported_type', {
+      0: mimeType,
+    });
+  });
+
+  it.each([
+    [
+      'document.zfo',
+      'application/vnd.software602.filler.form-xml-zip',
+      /^application\/vnd\.software602\.filler\.form-xml-zip$/,
+    ],
+    ['document.asice', 'application/vnd.etsi.asic-e+zip', /^application\/vnd\.etsi\.asic-e\+zip$/],
+    ['document.asics', 'application/vnd.etsi.asic-s+zip', /^application\/vnd\.etsi\.asic-s\+zip$/],
+  ])('accepts %s and normalizes it to %s when opted in', (name, mimeType, supportedMimeType) => {
+    endpointFileConfig = makeEndpointConfig({ supportedMimeTypes: [supportedMimeType] });
+    const fileList = [makeFile(name, 'application/octet-stream', 128)];
+    const result = validateFiles({ files, fileList, setError, endpointFileConfig, fileConfig });
+    expect(result).toBe(true);
+    expect(fileList[0].type).toBe(mimeType);
+    expect(setError).not.toHaveBeenCalled();
+  });
+
   it('rejects inferred plain-text source files when a restricted endpoint excludes text/plain', () => {
     endpointFileConfig = makeEndpointConfig({
       supportedMimeTypes: [/^image\/(jpeg|png)$/],

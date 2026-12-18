@@ -299,6 +299,21 @@ describe('inferMimeType', () => {
     expect(baseFileConfig.checkType(normalized, optedIn)).toBe(true);
   });
 
+  it.each([
+    ['.zfo', 'application/vnd.software602.filler.form-xml-zip'],
+    ['.asice', 'application/vnd.etsi.asic-e+zip'],
+    ['.asics', 'application/vnd.etsi.asic-s+zip'],
+  ])('should infer %s as %s and keep it out of the default allow-list', (ext, mimeType) => {
+    expect(inferMimeType(`document${ext}`, '')).toBe(mimeType);
+    expect(inferMimeType(`DOCUMENT${ext.toUpperCase()}`, '')).toBe(mimeType);
+    expect(inferMimeType(`document${ext}`, 'application/octet-stream')).toBe(mimeType);
+    expect(inferMimeType(`document${ext}`, mimeType)).toBe(mimeType);
+
+    const optedIn = convertStringsToRegex([`^${mimeType.replace(/[.+-]/g, '\\$&')}$`]);
+    expect(baseFileConfig.checkType(mimeType)).toBe(false);
+    expect(baseFileConfig.checkType(mimeType, optedIn)).toBe(true);
+  });
+
   it('infers Office MIME types from extension when the browser reports none', () => {
     expect(inferMimeType('legacy.doc', '')).toBe('application/msword');
     expect(inferMimeType('report.docx', '')).toBe(
@@ -476,6 +491,14 @@ describe('supportedMimeTypes', () => {
   it('application/vnd.ms-outlook (.msg) is not in the default supportedMimeTypes', () => {
     expect(checkSupported('application/vnd.ms-outlook')).toBe(false);
   });
+
+  it.each([
+    'application/vnd.software602.filler.form-xml-zip',
+    'application/vnd.etsi.asic-e+zip',
+    'application/vnd.etsi.asic-s+zip',
+  ])('signed container type %s is not in the default supportedMimeTypes', (mimeType) => {
+    expect(checkSupported(mimeType)).toBe(false);
+  });
 });
 
 describe('documentParserMimeTypes', () => {
@@ -507,6 +530,10 @@ describe('documentParserMimeTypes', () => {
     'image/png',
     // .msg has no built-in extractor, so it is not routed to the document parser
     'application/vnd.ms-outlook',
+    // signed containers have no built-in extractor either
+    'application/vnd.software602.filler.form-xml-zip',
+    'application/vnd.etsi.asic-e+zip',
+    'application/vnd.etsi.asic-s+zip',
   ])('does not match OCR-only or unsupported type: %s', (mimeType) => {
     expect(check(mimeType)).toBe(false);
   });
@@ -1862,6 +1889,19 @@ describe('getConfiguredMimeAccept', () => {
     expect(accept).toEqual(new Set(['.msg', 'application/vnd.ms-outlook']));
   });
 
+  it.each([
+    ['.zfo', 'application/vnd.software602.filler.form-xml-zip'],
+    ['.asice', 'application/vnd.etsi.asic-e+zip'],
+    ['.asics', 'application/vnd.etsi.asic-s+zip'],
+  ])('translates an opted-in allowlist for %s to its extension and MIME', (ext, mimeType) => {
+    const escaped = mimeType.replace(/[.+-]/g, '\\$&');
+    const accept = toSet(
+      getConfiguredMimeAccept(convertStringsToRegex([`^${escaped}$`]), IMAGE_DOC),
+    );
+
+    expect(accept).toEqual(new Set([ext, mimeType]));
+  });
+
   it('emits image/* for an image-only allowlist', () => {
     const accept = toSet(getConfiguredMimeAccept([/^image\/(jpeg|png)$/], IMAGE_DOC));
     expect(accept.has('image/*')).toBe(true);
@@ -2453,6 +2493,9 @@ describe('getDocumentFileExtension', () => {
     ['application/vnd.openxmlformats-officedocument.presentationml.presentation', '.pptx'],
     ['application/vnd.openxmlformats-officedocument.presentationml.template', '.potx'],
     ['application/vnd.ms-outlook', '.msg'],
+    ['application/vnd.software602.filler.form-xml-zip', '.zfo'],
+    ['application/vnd.etsi.asic-e+zip', '.asice'],
+    ['application/vnd.etsi.asic-s+zip', '.asics'],
     ['application/unknown', undefined],
     [undefined, undefined],
   ])('resolves %s', (mimeType, expected) => {
