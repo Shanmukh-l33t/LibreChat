@@ -8,6 +8,7 @@ const mockSavePrivateTextMessage = jest.fn();
 const mockResolveDeniedChatConversation = jest.fn();
 
 jest.mock('@librechat/api', () => ({
+  ...jest.requireActual('@librechat/api'),
   sendEvent: (...args) => mockSendEvent(...args),
   rejectUnprotectedDeniedMessage: (...args) => mockRejectUnprotectedDeniedMessage(...args),
   stampPrivateTextMessage: (...args) => mockStampPrivateTextMessage(...args),
@@ -15,8 +16,8 @@ jest.mock('@librechat/api', () => ({
   resolveDeniedChatConversation: (...args) => mockResolveDeniedChatConversation(...args),
 }));
 jest.mock('librechat-data-provider', () => ({
+  ...jest.requireActual('librechat-data-provider'),
   getResponseSender: () => 'AI',
-  ViolationTypes: { MESSAGE_LIMIT: 'message_limit' },
 }));
 jest.mock('~/models', () => ({
   saveMessage: (...args) => mockSaveMessage(...args),

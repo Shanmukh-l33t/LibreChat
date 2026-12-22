@@ -1,4 +1,4 @@
-import { Constants } from 'librechat-data-provider';
+import { Constants, ViolationTypes } from 'librechat-data-provider';
 import type { ServerRequest } from '~/types';
 
 type Conversation = NonNullable<ServerRequest['resolvedConversation']>;
@@ -34,4 +34,28 @@ export async function resolveDeniedChatConversation(
   // The user-message and error-message saves must use the same retention data.
   req.resolvedConversation = conversation;
   return conversation;
+}
+
+const RESUME_PATH = '/api/agents/chat/resume';
+
+/**
+ * The status a denied HITL resume request answers with, or null when the request
+ * is not a resume and keeps the event-stream denial.
+ */
+export function getResumeDenialStatus(
+  req: Pick<ServerRequest, 'method' | 'originalUrl'>,
+  errorMessage: unknown,
+): 403 | 429 | null {
+  if (req.method !== 'POST') {
+    return null;
+  }
+  const pathname = req.originalUrl?.split('?')[0]?.replace(/\/+$/, '');
+  if (pathname !== RESUME_PATH) {
+    return null;
+  }
+  const type =
+    errorMessage != null && typeof errorMessage === 'object' && 'type' in errorMessage
+      ? errorMessage.type
+      : undefined;
+  return type === ViolationTypes.MESSAGE_LIMIT ? 429 : 403;
 }
